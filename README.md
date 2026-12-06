@@ -33,11 +33,13 @@ print(result["claims"][0])
 
 ## Full-screen terminal
 
-The full-screen workspace uses black and yellow, consistent two-column-character
-margins, and a compact header showing the loaded reference. Verdict totals remain
-visible above the transcript. Each claim separates the answer text, source evidence,
-and reason; yellow marks actions while green and red distinguish verdicts.
-The three-line input stays at the bottom, with command completion and keyboard hints.
+The full-screen workspace uses a retro deep-blue canvas, bright green panel labels,
+and a black three-line command area. Three bordered panels show supported,
+uncertain, and unsupported claim counts (dashes before the first check).
+The transcript fills the main panel; terminals at least 100 columns wide also
+show the loaded policy and session details. The sidebar hides on narrow terminals.
+Grounded's logo and `? for help` hint remain visible. JSON and one-shot modes
+are unchanged.
 
 The design adapts the design-taste skill's hierarchy, equal edges, restrained
 accents, and plain copy to a terminal. Its website assets and browser gates do not

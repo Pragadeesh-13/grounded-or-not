@@ -93,12 +93,12 @@ def build_app(session, no_color=False, **kwargs):
     from prompt_toolkit.filters import Condition
     from prompt_toolkit.application.current import get_app
     from prompt_toolkit.key_binding import KeyBindings
-    from prompt_toolkit.layout import HSplit, VSplit, Window, Layout, FloatContainer, Float
+    from prompt_toolkit.layout import HSplit, VSplit, Window, Layout, FloatContainer, Float, ConditionalContainer
     from prompt_toolkit.layout.controls import FormattedTextControl
     from prompt_toolkit.layout.menus import CompletionsMenu
     from prompt_toolkit.history import InMemoryHistory
     from prompt_toolkit.styles import Style, DynamicStyle
-    from prompt_toolkit.widgets import TextArea
+    from prompt_toolkit.widgets import TextArea, Frame
     from prompt_toolkit.lexers import Lexer
 
     class VerdictLexer(Lexer):
@@ -138,7 +138,7 @@ def build_app(session, no_color=False, **kwargs):
         divider = ''
         if separate and review.text:
             from prompt_toolkit.application.current import get_app
-            width = max(1, get_app().output.get_size().columns - 6)
+            width = max(1, review.window.render_info.window_width - 1) if review.window.render_info else 40
             divider = '\u2500' * width + '\n\n'
         review.text = (review.text + '\n\n' + divider + clean(text)).strip('\n')
         review.buffer.cursor_position = len(review.text)
@@ -225,52 +225,59 @@ def build_app(session, no_color=False, **kwargs):
     def header():
         return [('class:logo', '[ / ]  '), ('class:title', 'GROUNDED')]
 
-    def totals():
+    def count(label):
         if session.latest is None:
-            return []
+            return [('class:muted', '  --')]
         reports = session.latest if isinstance(session.latest, list) else [session.latest]
-        counts = {label: sum(report['summary'][label] for report in reports)
-                  for label in ('supported', 'uncertain', 'unsupported')}
-        fragments = []
-        if isinstance(session.latest, list):
-            fragments.append(('class:muted', 'Examples   '))
-        for label, count in counts.items():
-            if fragments:
-                fragments.append(('class:muted', '  /  '))
-            display = {'supported': 'supported', 'uncertain': 'review', 'unsupported': 'no match'}[label] if get_app().output.get_size().columns < 75 else label
-            fragments.append(('class:' + label, f'{count} {display}'))
-        return fragments
+        total = sum(report['summary'][label] for report in reports)
+        suffix = ' example claims' if isinstance(session.latest, list) else ' claims'
+        return [('class:' + label, f'  {total}'), ('', suffix)]
 
-    footer = Window(FormattedTextControl('? for help'), height=1, style='class:muted')
+    stats = VSplit([
+        Frame(Window(FormattedTextControl(lambda: count('supported')), height=1), title='Supported'),
+        Frame(Window(FormattedTextControl(lambda: count('uncertain')), height=1), title='Uncertain'),
+        Frame(Window(FormattedTextControl(lambda: count('unsupported')), height=1), title='Unsupported'),
+    ], padding=1, height=3)
+    reference_panel = Frame(Window(FormattedTextControl(lambda: clean(session.reference or
+        'No policy loaded.\n\n/reference PATH\nor /policy to begin.')), wrap_lines=True), title='Reference')
+    context_panel = Frame(Window(FormattedTextControl(lambda: [
+        ('class:accent', 'Source\n'), ('', clean(session.source) + '\n\n'),
+        ('class:accent', 'Input mode\n'), ('', 'Policy' if session.mode == 'policy' else 'Answer'),
+    ]), wrap_lines=True), title='Session', height=8)
+    sidebar = ConditionalContainer(HSplit([reference_panel, context_panel], padding=1, width=30),
+        filter=Condition(lambda: get_app().output.get_size().columns >= 100))
+    panels = VSplit([Frame(review, title='Review transcript'), sidebar], padding=1)
+    footer = Window(FormattedTextControl('? for help'), height=1, style='class:footer')
     workspace = HSplit([
         Window(height=1),
         Window(FormattedTextControl(header), height=1),
         Window(height=1),
-        Window(FormattedTextControl(totals), height=1),
+        stats,
         Window(height=1),
-        review,
+        panels,
         Window(height=1, char='\u2500', style='class:border'),
         editor,
-        Window(height=1, char='\u2500', style='class:border'),
         footer,
     ])
     root = FloatContainer(content=VSplit([Window(width=2), workspace, Window(width=2)]),
                           floats=[Float(xcursor=True, ycursor=True,
                       content=CompletionsMenu(max_height=9, scroll_offset=1))])
     style = Style.from_dict({
-        '': 'bg:#080808 #dddddd', 'body': 'bg:#080808 #dddddd',
-        'title': 'bold #f5d547', 'notice': '#f5ce58',
-        'command': 'bold #dddddd', 'border': '#454236',
-        'logo': 'bold #f5d547', 'accent': '#f5d547', 'muted': '#969ba0',
-        'supported': 'bold #7fd88f', 'uncertain': 'bold #f5cf8c', 'unsupported': 'bold #e06c75',
-        'composer': 'bg:#13130f #eeeeee', 'sidebar': 'bg:#080808 #eeeeee',
-        'footer': 'bg:#080808 #969ba0', 'scrollbar.background': 'bg:#202020',
-        'scrollbar.button': 'bg:#7c6a24', 'completion-menu.completion': 'bg:#252525 #eeeeee',
-        'completion-menu.completion.current': 'bg:#f5d547 #141414',
+        '': 'bg:#1000a8 #eeeeff', 'body': 'bg:#1000a8 #eeeeff',
+        'frame.border': '#9298df', 'frame.label': 'bold #39ff14',
+        'title': 'bold #eeeeff', 'notice': '#39ff14',
+        'command': 'bold #00ffff', 'border': '#9298df',
+        'logo': 'bold #39ff14', 'accent': '#39ff14', 'muted': '#b7b9ed',
+        'supported': 'bold #39ff14', 'uncertain': 'bold #ffff55', 'unsupported': 'bold #ff9f91',
+        'composer': 'bg:#000000 #eeeeee', 'sidebar': 'bg:#1000a8 #eeeeff',
+        'footer': 'bg:#000000 #00ffff', 'scrollbar.background': 'bg:#1000a8',
+        'scrollbar.button': 'bg:#9298df', 'completion-menu.completion': 'bg:#000000 #00ffff',
+        'completion-menu.completion.current': 'bg:#39ff14 #000000',
     })
     light_style = Style.from_dict({
         'title': 'bold #785d00', 'notice': '#785d00', 'logo': 'bold #785d00',
         '': 'bg:#fffbed #292513', 'body': 'bg:#fffbed #292513',
+        'frame.border': '#b59a42', 'frame.label': 'bold #785d00',
         'command': 'bold #292513', 'accent': '#785d00', 'muted': '#797159',
         'border': '#b59a42', 'composer': 'bg:#f1e7bd #292513',
         'footer': 'bg:#fffbed #797159', 'supported': '#27703c',
