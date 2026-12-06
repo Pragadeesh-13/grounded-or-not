@@ -129,7 +129,7 @@ def build_app(session, no_color=False, **kwargs):
 
     commands = ['/demo', '/reference', '/policy', '/answer', '/check', '/save', '/new',
                 '/help', '/quit', '/clear', '/welcome', '/history', '/theme']
-    editor = TextArea(height=1, multiline=True, prompt='$ ', wrap_lines=False,
+    editor = TextArea(height=3, multiline=True, prompt='$ ', wrap_lines=True,
                       style='class:composer', completer=WordCompleter(commands, sentence=True),
                       complete_while_typing=True, history=InMemoryHistory())
     review = TextArea(read_only=True, scrollbar=True, wrap_lines=True,
@@ -171,7 +171,8 @@ Tab to autocomplete  -  Up / Down to browse history
         editor.text = ''
         command = value.strip()
         if command == '/clear':
-            review.text = ''
+            review.text = welcome
+            review.buffer.cursor_position = 0
             return
         append('$ ' + value, separate=True)
         if command == '/welcome':
@@ -205,7 +206,8 @@ Tab to autocomplete  -  Up / Down to browse history
 
     @keys.add('c-l')
     def clear_screen(event):
-        review.text = ''
+        review.text = welcome
+        review.buffer.cursor_position = 0
 
     @keys.add('up')
     def previous(event):
@@ -232,7 +234,7 @@ Tab to autocomplete  -  Up / Down to browse history
         Window(height=1, char='\u2500', style='class:border'),
         editor,
         Window(FormattedTextControl(lambda: [
-            ('class:muted', ' tab complete ? ?? history ? ctrl+l clear'),
+            ('class:muted', ' tab complete | up/down history | ctrl+l clear'),
             ('class:accent', '    grounded v1.0  |  ' + ('policy' if session.mode == 'policy' else 'check')),
         ]), height=1, style='class:footer'),
     ]), floats=[Float(xcursor=True, ycursor=True,
