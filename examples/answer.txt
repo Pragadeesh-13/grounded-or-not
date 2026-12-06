@@ -1,0 +1,3 @@
+Refunds go to the original payment method.
+Customers may return items.
+Express shipping is free worldwide.

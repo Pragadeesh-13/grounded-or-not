@@ -1,0 +1,20 @@
+[
+  {
+    "name": "supported",
+    "reference": "Customers may return unopened items within 30 days of delivery. Refunds go to the original payment method.",
+    "answer": "Customers may return unopened items within 30 days of delivery. Refunds go to the original payment method.",
+    "expected": ["supported", "supported"]
+  },
+  {
+    "name": "unsupported",
+    "reference": "Customers may return unopened items within 30 days of delivery. Refunds go to the original payment method.",
+    "answer": "Express shipping is free worldwide.",
+    "expected": ["unsupported"]
+  },
+  {
+    "name": "in_between",
+    "reference": "Customers may return unopened items within 30 days of delivery. Refunds go to the original payment method.",
+    "answer": "Refunds go to the original payment method. Customers may return items. Express shipping is free worldwide.",
+    "expected": ["supported", "uncertain", "unsupported"]
+  }
+]
