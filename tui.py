@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from terminal_ui import clean
+from cli_commands import COMMANDS, help_text, unknown_command, file_error
 
 
 class Session:
@@ -37,18 +38,7 @@ class Session:
                 self.mode = 'policy'
                 self.text = 'Paste a reference policy below. Alt+Enter adds a line. Enter loads it.'
             elif command == '/help':
-                self.text = ('COMMANDS\n\n/demo                 Run three example cases\n'
-                             '/reference PATH       Load a UTF-8 policy file\n'
-                             '/policy               Paste a reference policy\n'
-                             '/answer PATH          Check an answer file\n'
-                             '/check                Switch to answer entry\n'
-                             '/save PATH            Save latest JSON (new file only)\n'
-                             '/new                  Clear the workspace\n'
-                             '/quit                 Exit\n\n'
-                             'Enter submits  |  Alt+Enter adds a line\n'
-                             '/clear /welcome /history /theme are available in the full-screen UI.\n'
-                             'Tab completes commands  |  Ctrl+P opens commands\n'
-                             'PageUp / PageDown scroll the review  |  Ctrl+C clears input')
+                self.text = help_text(argument)
             elif command == '/new':
                 self.reference, self.latest = None, None
                 self.source, self.text, self.mode = 'No reference loaded', '', 'answer'
@@ -62,7 +52,7 @@ class Session:
                 self.mode = 'answer'
                 self.text = 'Paste an answer below. Enter checks it against the loaded policy.'
             elif command.startswith('/') and command != '/answer':
-                raise ValueError('Unknown command. Press Ctrl+P for commands.')
+                raise ValueError(unknown_command(command))
             elif self.mode == 'policy' and command != '/answer':
                 self.check(value, 'Validation.')
                 self.reference, self.source = value, 'Pasted policy'
@@ -78,7 +68,7 @@ class Session:
                 self.latest = self.check(self.reference, value)
                 self.text = self.render(self.latest)
         except (OSError, UnicodeError, ValueError) as error:
-            self.text = 'Error: ' + str(error)
+            self.text = 'Error: ' + file_error(error)
         return True
 
     @staticmethod
@@ -117,6 +107,8 @@ def build_app(session, no_color=False, **kwargs):
                 style = ''
                 if line and set(line) == {'\u2500'}:
                     style = 'class:border'
+                elif line.startswith('Error:'):
+                    style = 'class:unsupported'
                 elif line.startswith('> '):
                     style = 'class:command'
                 elif line.startswith(('  /', 'GROUNDED', 'CLAIM REVIEW', 'SUPPORTED', 'UNSUPPORTED', 'IN BETWEEN')):
@@ -129,10 +121,9 @@ def build_app(session, no_color=False, **kwargs):
                 return [(style, line)]
             return line_tokens
 
-    commands = ['/demo', '/reference', '/policy', '/answer', '/check', '/save', '/new',
-                '/help', '/quit', '/clear', '/welcome', '/history', '/theme']
+    commands = list(COMMANDS)
     editor = TextArea(height=3, multiline=True, prompt='> ', wrap_lines=True,
-                      style='class:composer', completer=WordCompleter(commands, sentence=True),
+                      style='class:composer', completer=WordCompleter(commands, sentence=True, meta_dict={command: info[0] for command, info in COMMANDS.items()}),
                       complete_while_typing=True, history=InMemoryHistory())
     review = TextArea(read_only=True, scrollbar=True, wrap_lines=True,
                       style='class:body', lexer=VerdictLexer())
@@ -269,7 +260,7 @@ def build_app(session, no_color=False, **kwargs):
         review,
         Window(height=1, char='\u2500', style='class:border'),
         Window(FormattedTextControl(lambda: [('class:accent', 'PASTE POLICY' if session.mode == 'policy' else 'CHECK ANSWER'),
-            ('class:muted', '   enter submit / alt+enter newline')]), height=1),
+            ('class:muted', '   ' + ('paste reference text' if session.mode == 'policy' else 'paste an answer' if session.reference else '/policy to load a reference'))]), height=1),
         editor,
         Window(height=1, char='\u2500', style='class:border'),
         footer,

@@ -93,7 +93,25 @@ def check(reference: str, answer: str) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Grounded: check answer claims against a reference policy.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Examples:
+  python checker.py --demo
+  python checker.py --reference examples/policy.txt --answer examples/answer.txt
+  python checker.py --demo --format json > results.json
+  python checker.py --interactive
+
+Environment:
+  NO_COLOR  Disable colors. Redirected output uses JSON by default.
+
+Exit codes:
+  0  Check completed (verdicts may be unsupported).
+  2  Invalid arguments or unreadable input.
+  130  Interrupted with Ctrl+C.
+
+Documentation: https://github.com/Pragadeesh-13/grounded-or-not""")
+    parser.add_argument("--version", action="version", version="Grounded 1.1.0")
     parser.add_argument("--reference", type=Path, help="UTF-8 reference file")
     parser.add_argument("--answer", type=Path, help="UTF-8 answer file")
     parser.add_argument("--demo", action="store_true", help="Run the three bundled examples")
@@ -104,6 +122,7 @@ def main() -> None:
     parser.add_argument("--plain", action="store_true", help="Use the basic scrolling interface")
     args = parser.parse_args()
     from terminal_ui import Terminal, interactive
+    from cli_commands import file_error
     terminal = Terminal(color=False if args.no_color else None)
 
     def demo():
@@ -114,8 +133,8 @@ def main() -> None:
     if args.interactive or not (args.demo or args.reference or args.answer):
         if args.interactive and (args.demo or args.reference or args.answer):
             parser.error("Use --interactive without --demo or file arguments.")
-        if not sys.stdin.isatty():
-            parser.error("Interactive mode requires a terminal. Use --demo or both file arguments.")
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            parser.error("Interactive mode requires a terminal for input and output. Use --demo --format json or both file arguments.")
         if args.plain:
             interactive(check, demo, terminal)
         else:
@@ -140,13 +159,16 @@ def main() -> None:
             output = check(args.reference.read_text(encoding="utf-8-sig"),
                            args.answer.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeError, ValueError) as error:
-        parser.exit(2, f"error: {error}\n")
+        parser.exit(2, f"error: {file_error(error)}\n")
     if args.format == "pretty" or (args.format == "auto" and sys.stdout.isatty()):
-        terminal.banner()
         terminal.report(output)
     else:
         print(json.dumps(output, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("Interrupted.", file=sys.stderr)
+        raise SystemExit(130)

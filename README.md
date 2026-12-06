@@ -149,3 +149,22 @@ Built with Codex. Scope: the required function/CLI, three original cases, and
 automated tests. Required-fact omission detection and semantic contradiction
 classification are left out; the checker can flag a dropped condition for review
 but cannot reliably infer which facts an answer must include.
+
+## CLI conventions
+
+The interface also follows [Better CLI](https://bettercli.org/): example-led help,
+recoverable errors, minimal one-shot output, and separate human and script modes.
+
+- `python checker.py --help` includes quick-start examples, environment settings,
+  exit codes, and the documentation link. `--version` prints the version.
+- In the full-screen session, `/help` groups commands by task; `/help reference`
+  explains a specific command. Completion suggestions include descriptions.
+- Misspelled slash commands suggest a correction without executing it.
+- Missing, inaccessible, and existing output files explain how to recover.
+- Redirected output defaults to JSON with no banners. Errors go to stderr.
+  Interactive mode requires terminal input and output.
+- `--no-color` and `NO_COLOR` disable the theme. One-shot/plain output also avoids
+  colors when `TERM=dumb` is set. Verdict names carry meaning without color.
+- Exit status 0 means the check completed, 2 means a usage/input error, and 130
+  means Ctrl+C interrupted the process. Uncertain/unsupported verdicts remain
+  report data, not execution failures.

@@ -16,7 +16,7 @@ def clean(value):
 class Terminal:
     def __init__(self, color=None):
         self.width = max(30, min(88, shutil.get_terminal_size().columns))
-        self.color = sys.stdout.isatty() and "NO_COLOR" not in os.environ if color is None else color
+        self.color = sys.stdout.isatty() and "NO_COLOR" not in os.environ and os.environ.get("TERM") != "dumb" if color is None else color
         if self.color and os.name == "nt":
             # Enable ANSI processing on the Windows console when available.
             import ctypes
@@ -36,7 +36,7 @@ class Terminal:
 
     def banner(self):
         print()
-        print(self.paint("  >_ GROUNDED", "1;36"))
+        print(self.paint("  >_ GROUNDED", "1;33"))
         self.paragraph("Check the claim. Trace the evidence.")
         print(self.paint("  " + "-" * (self.width - 4), "2"))
         self.paragraph("Local deterministic checker  /  no API key required")
@@ -76,7 +76,7 @@ def interactive(check, demo, terminal):
     while True:
         try:
             print()
-            line = input(terminal.paint("  grounded > ", "1;36")).strip()
+            line = input(terminal.paint("  grounded > ", "1;33")).strip()
             command, _, argument = line.partition(" ")
             argument = argument.strip().strip('"')
             if not line:

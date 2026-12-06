@@ -19,7 +19,7 @@ class TerminalTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(ROOT / 'checker.py'), '--demo',
                                  '--format', 'pretty', '--no-color'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        for label in ('GROUNDED', '[01] SUPPORTED', 'UNCERTAIN', 'UNSUPPORTED', 'Evidence:'):
+        for label in ('[01] SUPPORTED', 'UNCERTAIN', 'UNSUPPORTED', 'Evidence:'):
             self.assertIn(label, result.stdout)
         self.assertNotIn('\x1b', result.stdout)
 
