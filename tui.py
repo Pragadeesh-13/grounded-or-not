@@ -112,6 +112,7 @@ def build_app(session, no_color=False, **kwargs):
     from prompt_toolkit.application.current import get_app
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import HSplit, VSplit, Window, Layout, FloatContainer, Float, ConditionalContainer
+    from prompt_toolkit.layout.dimension import Dimension
     from prompt_toolkit.layout.controls import FormattedTextControl
     from prompt_toolkit.layout.menus import CompletionsMenu
     from prompt_toolkit.history import InMemoryHistory
@@ -143,12 +144,14 @@ def build_app(session, no_color=False, **kwargs):
     commands = list(COMMANDS)
     editor = TextArea(height=3, multiline=True, prompt='> ', wrap_lines=True,
                       style='class:composer', completer=WordCompleter(commands, sentence=True, meta_dict={command: info[0] for command, info in COMMANDS.items()}),
-                      complete_while_typing=True, history=InMemoryHistory())
+                      complete_while_typing=Condition(lambda: editor.text.startswith('/') and len(editor.text) > 1), history=InMemoryHistory())
     review = TextArea(read_only=True, scrollbar=True, wrap_lines=True,
                       style='class:body', lexer=VerdictLexer())
     history = []
     theme = ['dark']
     welcome = ''
+    selected = [0]
+    table_visible = [False]
 
     review.text = welcome
 
@@ -168,14 +171,18 @@ def build_app(session, no_color=False, **kwargs):
         value = editor.text
         if not value.strip():
             return
+        editor.buffer.cancel_completion()
         history.append(value)
         editor.buffer.append_to_history()
         editor.text = ''
         command = value.strip()
         if command == '/clear':
+            table_visible[0] = False
             review.text = welcome
             review.buffer.cursor_position = 0
             return
+        previous_result = session.latest
+        table_visible[0] = False
         append('> ' + value, separate=True)
         if command == '/welcome':
             append(welcome)
@@ -192,6 +199,9 @@ def build_app(session, no_color=False, **kwargs):
                 review.text = welcome
             else:
                 append(session.text)
+                if session.latest is not previous_result:
+                    selected[0] = 0
+                    table_visible[0] = True
 
     @keys.add('escape', 'enter')
     def newline(event):
@@ -201,8 +211,10 @@ def build_app(session, no_color=False, **kwargs):
     def close_completion(event):
         editor.buffer.cancel_completion()
 
+    @keys.add('f1')
     @keys.add('?', filter=Condition(lambda: not editor.text))
     def show_help(event):
+        table_visible[0] = False
         session.execute('/help')
         append(session.text)
 
@@ -217,6 +229,7 @@ def build_app(session, no_color=False, **kwargs):
 
     @keys.add('c-l')
     def clear_screen(event):
+        table_visible[0] = False
         review.text = welcome
         review.buffer.cursor_position = 0
 
@@ -248,52 +261,127 @@ def build_app(session, no_color=False, **kwargs):
         return [('class:logo', ascii_wordmark())] if large_logo() else [('class:title', 'GROUNDED')]
 
 
-    def count(label):
+    def claims():
         if session.latest is None:
-            return [('class:muted', '  --')]
+            return []
         reports = session.latest if isinstance(session.latest, list) else [session.latest]
-        total = sum(report['summary'][label] for report in reports)
-        suffix = ' example claims' if isinstance(session.latest, list) else ' claims'
-        return [('class:' + label, f'  {total}'), ('', suffix)]
+        return [claim for report in reports for claim in report['claims']]
+
+    def active_claim():
+        items = claims()
+        return items[selected[0] % len(items)] if items else None
+
+    @keys.add('f2')
+    def next_claim(event):
+        editor.buffer.cancel_completion()
+        if claims():
+            selected[0] = (selected[0] + 1) % len(claims())
+            table_visible[0] = True
+
+    @keys.add('f3')
+    def previous_claim(event):
+        editor.buffer.cancel_completion()
+        if claims():
+            selected[0] = (selected[0] - 1) % len(claims())
+            table_visible[0] = True
+
+    @keys.add('f4')
+    def toggle_transcript(event):
+        table_visible[0] = not table_visible[0]
+
+    def count(label):
+        value = sum(claim['verdict'] == label for claim in claims())
+        return [('class:' + label, f'  {value}' if session.latest else '  --'),
+                ('', (' claim' if value == 1 else ' claims') + (' (examples)' if isinstance(session.latest, list) else '') + '\n'), ('class:muted', '  ' + {
+                    'supported': 'Matched to the policy', 'uncertain': 'Needs your review',
+                    'unsupported': 'No supporting match'}[label])]
 
     stats = VSplit([
-        Frame(Window(FormattedTextControl(lambda: count('supported')), height=1), title='Supported'),
-        Frame(Window(FormattedTextControl(lambda: count('uncertain')), height=1), title='Uncertain'),
-        Frame(Window(FormattedTextControl(lambda: count('unsupported')), height=1), title='Unsupported'),
-    ], padding=1, height=3)
+        Frame(Window(FormattedTextControl(lambda: count('supported')), height=lambda: 3 if get_app().output.get_size().rows >= 28 else 1), title='Supported'),
+        Frame(Window(FormattedTextControl(lambda: count('uncertain')), height=lambda: 3 if get_app().output.get_size().rows >= 28 else 1), title='Uncertain'),
+        Frame(Window(FormattedTextControl(lambda: count('unsupported')), height=lambda: 3 if get_app().output.get_size().rows >= 28 else 1), title='Unsupported'),
+    ], padding=1, height=lambda: 5 if get_app().output.get_size().rows >= 28 else 3)
+
+    def table():
+        items = claims()
+        width = max(18, min(108, get_app().output.get_size().columns - 4) - (34 if wide() else 4))
+        claim_width = max(6, width - 19)
+        lines = [('class:notice', f"  {'CLAIM':<{claim_width}} VERDICT\n")]
+        if not items:
+            return lines + [('', '  Run /demo or check an answer to see claims.')]
+        height = max(1, table_window.render_info.window_height - 1) if table_window.render_info else 8
+        start = max(0, selected[0] - height + 1)
+        for index, claim in enumerate(items[start:start + height], start):
+            text = clean(claim['claim']).replace('\n', ' ')
+            if len(text) > claim_width:
+                text = text[:max(0, claim_width - 3)] + '...'
+            row = f"{'>' if index == selected[0] else ' '} {text:<{claim_width}} {claim['verdict']}"
+            lines.append(('class:selected' if index == selected[0] else '', row.ljust(width) + '\n'))
+        return lines
+
+    def wide():
+        return get_app().output.get_size().columns >= 100
+
+    table_window = Window(FormattedTextControl(table), wrap_lines=False)
+    main_panel = Frame(HSplit([
+        ConditionalContainer(table_window, filter=Condition(lambda: table_visible[0])),
+        ConditionalContainer(review, filter=Condition(lambda: not table_visible[0])),
+    ]), title='Claims / Transcript')
     reference_panel = Frame(Window(FormattedTextControl(lambda: clean(session.reference or
-        'No policy loaded.\n\n/reference PATH\nor /policy to begin.')), wrap_lines=True), title='Reference')
-    context_panel = Frame(Window(FormattedTextControl(lambda: [
-        ('class:accent', 'Source\n'), ('', clean(session.source) + '\n\n'),
-        ('class:accent', 'Input mode\n'), ('', 'Policy' if session.mode == 'policy' else 'Answer'),
-    ]), wrap_lines=True), title='Session', height=8)
-    sidebar = ConditionalContainer(HSplit([reference_panel, context_panel], padding=1, width=30),
-        filter=Condition(lambda: get_app().output.get_size().columns >= 100))
-    panels = VSplit([Frame(review, title='Review transcript'), sidebar], padding=1)
-    footer = Window(FormattedTextControl('? for help'), height=1, style='class:footer')
+        ('Example policies.\nSee the selected claim evidence below.' if isinstance(session.latest, list) else
+         'No policy loaded.\n/reference PATH\nor /policy to begin.'))), wrap_lines=True), title='Reference')
+    evidence_panel = Frame(Window(FormattedTextControl(lambda: clean(
+        ((active_claim()['evidence'] or 'No evidence found.') + '\n\n' + active_claim()['reason'])
+        if active_claim() else 'Select a claim after running a check.')), wrap_lines=True), title='Evidence')
+    sidebar = ConditionalContainer(HSplit([reference_panel, evidence_panel], padding=1, width=34),
+        filter=Condition(wide))
+    panels = VSplit([main_panel, sidebar], padding=1)
+    intro = VSplit([
+        Window(FormattedTextControl([('class:logo', '[ / ] '), ('', 'Grounded\nPolicy answer checker\n'),
+                                    ('class:accent', '/demo'), ('', '   /reference PATH')]), height=3),
+        Window(FormattedTextControl([('class:title', '<grounded>')]), width=12, align='RIGHT'),
+    ], height=3)
+    warning = Window(FormattedTextControl([
+        ('class:warning', '************************************************************\n'),
+        ('class:warning', '* Review aid: uncertain claims need a human check.          *\n'),
+        ('class:warning', '************************************************************'),
+    ]), height=3)
     workspace = HSplit([
+        ConditionalContainer(intro, filter=Condition(lambda: get_app().output.get_size().rows >= 28)),
         Window(height=1),
         Window(FormattedTextControl(header), height=lambda: 7 if large_logo() else 1, style='class:body'),
+        ConditionalContainer(warning, filter=Condition(lambda: get_app().output.get_size().rows >= 36)),
+        Window(height=1), stats, Window(height=1), panels,
+    ], width=Dimension(min=1, preferred=108, max=108), height=Dimension(preferred=34, max=34))
+    blue_area = VSplit([Window(), HSplit([
+        Window(height=Dimension(min=1, weight=1)),
+        workspace,
         Window(height=1),
-        stats,
-        Window(height=1),
-        panels,
-        Window(height=1, char='\u2500', style='class:border'),
-        editor,
-        footer,
-    ])
-    root = FloatContainer(content=VSplit([Window(width=2), workspace, Window(width=2)], style='class:body'),
+    ]), Window()], style='class:body')
+    footer = Window(FormattedTextControl([
+        ('class:footer', '? for help   '), ('class:hotkey', '[F2]Next'), ('', '  '),
+        ('class:hotkey', '[F3]Previous'), ('', '  '), ('class:hotkey', '[F4]Transcript'),
+    ]), height=1, style='class:footer')
+    command_area = HSplit([
+        Window(FormattedTextControl(lambda: [('class:footer', '$ Reference: '),
+            ('class:accent', clean(session.source))]), height=1, style='class:composer'),
+        editor, footer,
+    ], width=Dimension(min=1, preferred=108, max=108), style='class:composer')
+    bottom = VSplit([Window(style='class:composer'), command_area, Window(style='class:composer')],
+                    style='class:composer', height=5)
+    root = FloatContainer(content=HSplit([blue_area, bottom]),
                           floats=[Float(xcursor=True, ycursor=True,
                       content=CompletionsMenu(max_height=9, scroll_offset=1))])
     style = Style.from_dict({
         '': 'bg:#1000a8 #eeeeff', 'body': 'bg:#1000a8 #eeeeff',
         'frame.border': '#9298df', 'frame.label': 'bold #39ff14',
+        'warning': '#ff985e', 'selected': 'bg:#18f000 #000000', 'hotkey': 'bg:#00bbbb #000000',
         'title': 'bold #eeeeff', 'notice': '#39ff14',
         'command': 'bold #00ffff', 'border': '#9298df',
         'logo': 'bold #39ff14', 'accent': '#39ff14', 'muted': '#b7b9ed',
         'supported': 'bold #39ff14', 'uncertain': 'bold #ffff55', 'unsupported': 'bold #ff9f91',
-        'composer': 'bg:#1000a8 #eeeeff', 'sidebar': 'bg:#1000a8 #eeeeff',
-        'footer': 'bg:#1000a8 #00ffff', 'scrollbar.background': 'bg:#1000a8',
+        'composer': 'bg:#000000 #eeeeff', 'sidebar': 'bg:#1000a8 #eeeeff',
+        'footer': 'bg:#000000 #00ffff', 'scrollbar.background': 'bg:#1000a8',
         'scrollbar.button': 'bg:#9298df', 'completion-menu.completion': 'bg:#1000a8 #00ffff',
         'completion-menu': 'bg:#1000a8 #eeeeff',
         'completion-menu.meta.completion': 'bg:#1000a8 #eeeeff',
