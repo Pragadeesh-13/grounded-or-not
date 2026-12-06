@@ -84,7 +84,8 @@ class WorkspaceTests(unittest.TestCase):
                 app.after_render += capture
                 pipe.send_text('/quit\r')
                 app.run()
-                self.assertTrue(any('GROUNDED' in frame and '? for help' in frame for frame in frames))
+                self.assertTrue(any(('GROUNDED' in frame or '$$$$' in frame)
+                                    and '? for help' in frame and '>' in frame for frame in frames))
 
 
 if __name__ == '__main__':

@@ -6,6 +6,24 @@ from terminal_ui import clean
 from cli_commands import COMMANDS, help_text, unknown_command, file_error
 
 
+def ascii_wordmark():
+    """Dollar-stroke wordmark drawn as text so it remains sharp in terminals."""
+    glyphs = {
+        'G': (' $$$ ', '$    ', '$ $$ ', '$  $ ', ' $$$ '),
+        'R': ('$$$$ ', '$   $', '$$$$ ', '$  $ ', '$   $'),
+        'O': (' $$$ ', '$   $', '$   $', '$   $', ' $$$ '),
+        'U': ('$   $', '$   $', '$   $', '$   $', ' $$$ '),
+        'N': ('$   $', '$$  $', '$ $ $', '$  $$', '$   $'),
+        'D': ('$$$$ ', '$   $', '$   $', '$   $', '$$$$ '),
+        'E': ('$$$$$', '$    ', '$$$$ ', '$    ', '$$$$$'),
+    }
+    word = 'GROUNDED'
+    rows = [' ' + ' '.join('_____' for _ in word)]
+    rows += ['|' + ' '.join(glyphs[letter][row] for letter in word) + '|' for row in range(5)]
+    rows += [' ' + ' '.join('-----' for _ in word)]
+    return '\n'.join(rows)
+
+
 class Session:
     def __init__(self, check, demo):
         self.check = check
@@ -222,8 +240,13 @@ def build_app(session, no_color=False, **kwargs):
     def page_down(event):
         review.buffer.cursor_down(count=10)
 
+    def large_logo():
+        size = get_app().output.get_size()
+        return size.columns >= 56 and size.rows >= 28
+
     def header():
-        return [('class:logo', '[ / ]  '), ('class:title', 'GROUNDED')]
+        return [('class:logo', ascii_wordmark())] if large_logo() else [('class:title', 'GROUNDED')]
+
 
     def count(label):
         if session.latest is None:
@@ -250,7 +273,7 @@ def build_app(session, no_color=False, **kwargs):
     footer = Window(FormattedTextControl('? for help'), height=1, style='class:footer')
     workspace = HSplit([
         Window(height=1),
-        Window(FormattedTextControl(header), height=1),
+        Window(FormattedTextControl(header), height=lambda: 7 if large_logo() else 1),
         Window(height=1),
         stats,
         Window(height=1),
