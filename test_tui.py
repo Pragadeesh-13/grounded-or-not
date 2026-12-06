@@ -49,7 +49,7 @@ class WorkspaceTests(unittest.TestCase):
             self.skipTest('Optional UI dependency not installed')
         for commands, expected, absent in (
             ('/help\r/theme\r/history\r/quit\r', 'Theme: light', None),
-            ('/help\r/clear\r/welcome\r/quit\r', 'CHECK AN ANSWER', 'COMMANDS'),
+            ('/help\r/clear\r/welcome\r/quit\r', '> /welcome', 'COMMANDS'),
         ):
             with self.subTest(commands=commands), create_pipe_input() as pipe:
                 app = build_app(Session(check, lambda: []), input=pipe, output=DummyOutput())
@@ -84,7 +84,7 @@ class WorkspaceTests(unittest.TestCase):
                 app.after_render += capture
                 pipe.send_text('/quit\r')
                 app.run()
-                self.assertTrue(any('CHECK ANSWER' in frame and '/help' in frame for frame in frames))
+                self.assertTrue(any('GROUNDED' in frame and '? for help' in frame for frame in frames))
 
 
 if __name__ == '__main__':

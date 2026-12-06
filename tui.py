@@ -90,6 +90,7 @@ class Session:
 def build_app(session, no_color=False, **kwargs):
     from prompt_toolkit import Application
     from prompt_toolkit.completion import WordCompleter
+    from prompt_toolkit.filters import Condition
     from prompt_toolkit.application.current import get_app
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import HSplit, VSplit, Window, Layout, FloatContainer, Float
@@ -129,13 +130,7 @@ def build_app(session, no_color=False, **kwargs):
                       style='class:body', lexer=VerdictLexer())
     history = []
     theme = ['dark']
-    welcome = ("CHECK AN ANSWER\n\n"
-               "Check what your answer actually says.\n"
-               "Each claim gets a verdict and its source evidence.\n\n"
-               "  /reference PATH   Load your policy\n"
-               "  /policy           Paste a policy instead\n"
-               "  /demo             Try the three examples\n\n"
-               "Load a policy, then paste an answer below.")
+    welcome = ''
 
     review.text = welcome
 
@@ -188,6 +183,11 @@ def build_app(session, no_color=False, **kwargs):
     def close_completion(event):
         editor.buffer.cancel_completion()
 
+    @keys.add('?', filter=Condition(lambda: not editor.text))
+    def show_help(event):
+        session.execute('/help')
+        append(session.text)
+
     @keys.add('c-p')
     def palette(event):
         editor.text = '/'
@@ -223,15 +223,11 @@ def build_app(session, no_color=False, **kwargs):
         review.buffer.cursor_down(count=10)
 
     def header():
-        return [
-            ('class:title', 'GROUNDED'), ('class:muted', '  /  policy answer review\n'),
-            ('class:muted', 'Reference  '),
-            ('class:accent' if session.reference else 'class:muted', clean(session.source)),
-        ]
+        return [('class:logo', '[ / ]  '), ('class:title', 'GROUNDED')]
 
     def totals():
         if session.latest is None:
-            return [('class:muted', 'No review yet')]
+            return []
         reports = session.latest if isinstance(session.latest, list) else [session.latest]
         counts = {label: sum(report['summary'][label] for report in reports)
                   for label in ('supported', 'uncertain', 'unsupported')}
@@ -245,22 +241,15 @@ def build_app(session, no_color=False, **kwargs):
             fragments.append(('class:' + label, f'{count} {display}'))
         return fragments
 
-    footer = VSplit([
-        Window(FormattedTextControl(lambda: '/help | tab' if get_app().output.get_size().columns < 75 else '/help  |  tab complete  |  ctrl+l clear'), height=1, style='class:muted'),
-        Window(FormattedTextControl(lambda: [('class:accent', 'policy loaded' if session.reference else 'awaiting policy'),
-            ('class:muted', ' | ' + ('writing policy' if session.mode == 'policy' else 'ready'))]),
-               width=28, height=1, align='RIGHT'),
-    ], height=1)
+    footer = Window(FormattedTextControl('? for help'), height=1, style='class:muted')
     workspace = HSplit([
         Window(height=1),
-        Window(FormattedTextControl(header), height=2),
+        Window(FormattedTextControl(header), height=1),
         Window(height=1),
         Window(FormattedTextControl(totals), height=1),
         Window(height=1),
         review,
         Window(height=1, char='\u2500', style='class:border'),
-        Window(FormattedTextControl(lambda: [('class:accent', 'PASTE POLICY' if session.mode == 'policy' else 'CHECK ANSWER'),
-            ('class:muted', '   ' + ('paste reference text' if session.mode == 'policy' else 'paste an answer' if session.reference else '/policy to load a reference'))]), height=1),
         editor,
         Window(height=1, char='\u2500', style='class:border'),
         footer,
