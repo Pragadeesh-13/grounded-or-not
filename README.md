@@ -33,12 +33,12 @@ print(result["claims"][0])
 
 ## Full-screen terminal
 
-The interactive workspace follows the supplied terminal screenshot: a black
-canvas, rainbow pixel logo, compact blue title and local engine details,
-dismissible yellow notice, and a three-line `>` composer between horizontal rules.
-The prompt follows the transcript near the top of the screen. A split footer shows
-shortcuts and engine status. Responses retain horizontal separators, and command
-completion appears as you type. Escape dismisses the notice.
+The interactive workspace uses Grounded's own visual identity: an ink-dark canvas,
+a compact bracketed evidence mark, teal accents, and a live reference status.
+A two-step guide explains how to load a policy and check an answer; Escape hides
+it. The three-line composer sits between horizontal rules below the transcript.
+Responses have separators, with completion and keyboard hints nearby. Reference
+screenshots informed the spacing and hierarchy rather than the branding.
 
 Install the UI dependency once, then launch:
 

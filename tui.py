@@ -144,7 +144,7 @@ def build_app(session, no_color=False, **kwargs):
     notice_visible = [True]
 
     def review_height():
-        available = max(3, get_app().output.get_size().rows - 19)
+        available = max(3, get_app().output.get_size().rows - 14)
         lines = review.buffer.document.line_count + sum(len(line) // max(1, get_app().output.get_size().columns - 2)
                                                        for line in review.text.splitlines())
         return Dimension(min=2, preferred=min(lines + 1, available), max=max(2, min(lines + 1, available)))
@@ -236,34 +236,30 @@ def build_app(session, no_color=False, **kwargs):
     def page_down(event):
         review.buffer.cursor_down(count=10)
 
-    pixel_colors = ['#58baf7', '#57c8b5', '#83cc63', '#dbce56', '#f4ab4e', '#eb785d', '#ac7eda', '#6699ff']
-
     def header():
-        pixels = ['00111100', '01100110', '11000000', '11011110', '11000110', '01100110', '00111100']
-        details = ['Grounded CLI 1.0', 'Policy answer checker', 'Deterministic engine (local)',
-                   clean(str(Path.cwd())), '', 'No API key required', '']
-        fragments = []
-        for row, label in zip(pixels, details):
-            fragments.append(('', '  '))
-            for index, pixel in enumerate(row):
-                fragments.append(('class:pixel' + str(index) if pixel == '1' else '', '\u2588' if pixel == '1' else ' '))
-            fragments.append(('class:title' if label == details[0] else 'class:muted', '    ' + label + '\n'))
-        return fragments
+        return [
+            ('class:logo', '  [ / ]  '), ('class:title', 'G R O U N D E D'),
+            ('class:muted', '   /   evidence before confidence\n'),
+            ('class:muted', '         Policy answer review\n'),
+            ('class:accent', '         Reference  '),
+            ('class:muted', clean(session.source)),
+        ]
 
     notice = Window(FormattedTextControl([
-        ('class:notice', ' | '), ('', 'Ground your answer in the policy.\n'),
-        ('class:notice', ' | '), ('class:muted', 'Load a reference, check each claim, and inspect the evidence.\n'),
-        ('class:notice', ' | '), ('class:muted', 'esc to dismiss'),
-    ]), height=3, wrap_lines=True)
+        ('class:accent', '  01  '), ('', 'Load a policy  '),
+        ('class:muted', '/reference PATH or /policy\n'),
+        ('class:accent', '  02  '), ('', 'Check an answer  '),
+        ('class:muted', 'paste text or /answer PATH   |   esc hides this guide'),
+    ]), height=2, wrap_lines=True)
     footer = VSplit([
         Window(FormattedTextControl(' /help shortcuts | tab complete | up/down history'), height=1, style='class:muted'),
-        Window(FormattedTextControl(lambda: [('class:notice', 'local'),
-            ('class:muted', ' | Grounded | ' + ('policy' if session.mode == 'policy' else 'check'))]),
+        Window(FormattedTextControl(lambda: [('class:accent', 'policy loaded' if session.reference else 'awaiting policy'),
+            ('class:muted', ' | ' + ('writing policy' if session.mode == 'policy' else 'ready'))]),
                width=28, height=1, align='RIGHT'),
     ], height=1)
     root = FloatContainer(content=HSplit([
         Window(height=1),
-        Window(FormattedTextControl(header), height=7),
+        Window(FormattedTextControl(header), height=3),
         Window(height=1),
         ConditionalContainer(notice, filter=Condition(lambda: notice_visible[0])),
         review,
@@ -275,22 +271,20 @@ def build_app(session, no_color=False, **kwargs):
     ]), floats=[Float(xcursor=True, ycursor=True,
                       content=CompletionsMenu(max_height=9, scroll_offset=1))])
     style = Style.from_dict({
-        **{f'pixel{i}': color for i, color in enumerate(pixel_colors)},
-        '': 'bg:#0c0c0c #dddddd', 'body': 'bg:#0c0c0c #dddddd',
-        'title': 'bold #8ab4f8', 'notice': '#f5ce58',
-        'command': 'bold #8ab4f8', 'border': '#44484c',
-        'logo': 'bold #8ab4f8', 'accent': '#8ab4f8', 'muted': '#969ba0',
+        '': 'bg:#101618 #dddddd', 'body': 'bg:#101618 #dddddd',
+        'title': 'bold #77d6c5', 'notice': '#f5ce58',
+        'command': 'bold #77d6c5', 'border': '#44484c',
+        'logo': 'bold #77d6c5', 'accent': '#77d6c5', 'muted': '#969ba0',
         'supported': 'bold #7fd88f', 'uncertain': 'bold #f5cf8c', 'unsupported': 'bold #e06c75',
-        'composer': 'bg:#0c0c0c #eeeeee', 'sidebar': 'bg:#0c0c0c #eeeeee',
-        'footer': 'bg:#0c0c0c #969ba0', 'scrollbar.background': 'bg:#202020',
+        'composer': 'bg:#101618 #eeeeee', 'sidebar': 'bg:#101618 #eeeeee',
+        'footer': 'bg:#101618 #969ba0', 'scrollbar.background': 'bg:#202020',
         'scrollbar.button': 'bg:#555555', 'completion-menu.completion': 'bg:#252525 #eeeeee',
-        'completion-menu.completion.current': 'bg:#fab283 #141414',
+        'completion-menu.completion.current': 'bg:#77d6c5 #141414',
     })
     light_style = Style.from_dict({
-        **{f'pixel{i}': color for i, color in enumerate(pixel_colors)},
-        'title': 'bold #345e9c', 'notice': '#8a6800',
+        'title': 'bold #236d64', 'notice': '#236d64', 'logo': 'bold #236d64',
         '': 'bg:#f3eef3 #302637', 'body': 'bg:#f3eef3 #302637',
-        'command': 'bold #302637', 'accent': '#816000', 'muted': '#75647b',
+        'command': 'bold #302637', 'accent': '#236d64', 'muted': '#75647b',
         'border': '#92739e', 'composer': 'bg:#e1d6e5 #302637',
         'footer': 'bg:#f3eef3 #75647b', 'supported': '#27703c',
         'uncertain': '#816000', 'unsupported': '#b12d4b',
