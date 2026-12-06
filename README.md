@@ -33,8 +33,8 @@ print(result["claims"][0])
 
 ## Full-screen terminal
 
-The interactive workspace uses Grounded's own visual identity: an ink-dark canvas,
-a compact bracketed evidence mark, teal accents, and a live reference status.
+The interactive workspace uses Grounded's own visual identity: a black canvas,
+a compact bracketed evidence mark, yellow accents, and a live reference status.
 A two-step guide explains how to load a policy and check an answer; Escape hides
 it. The three-line composer sits between horizontal rules below the transcript.
 Responses have separators, with completion and keyboard hints nearby. Reference
