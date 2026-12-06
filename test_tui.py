@@ -49,7 +49,7 @@ class WorkspaceTests(unittest.TestCase):
             self.skipTest('Optional UI dependency not installed')
         for commands, expected, absent in (
             ('/help\r/theme\r/history\r/quit\r', 'Theme: light', None),
-            ('/help\r/clear\r/welcome\r/quit\r', 'GROUNDED / Policy answer checker', 'COMMANDS'),
+            ('/help\r/clear\r/welcome\r/quit\r', 'CHECK AN ANSWER', 'COMMANDS'),
         ):
             with self.subTest(commands=commands), create_pipe_input() as pipe:
                 app = build_app(Session(check, lambda: []), input=pipe, output=DummyOutput())
@@ -60,6 +60,31 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertIn(expected, contents)
                 if absent:
                     self.assertNotIn(absent, contents)
+
+    def test_composer_remains_visible_at_multiple_terminal_sizes(self):
+        try:
+            from prompt_toolkit.input import create_pipe_input
+            from prompt_toolkit.output import DummyOutput
+            from prompt_toolkit.data_structures import Size
+            from tui import build_app
+        except ImportError:
+            self.skipTest('Optional UI dependency not installed')
+        for columns, rows in ((48, 20), (100, 32), (160, 45)):
+            with self.subTest(columns=columns, rows=rows), create_pipe_input() as pipe:
+                class Output(DummyOutput):
+                    def get_size(self):
+                        return Size(rows=rows, columns=columns)
+                frames = []
+                app = build_app(Session(check, lambda: []), input=pipe, output=Output())
+                def capture(application):
+                    screen = application.renderer._last_screen
+                    if screen:
+                        frames.append('\n'.join(''.join(screen.data_buffer[y][x].char
+                                                        for x in range(columns)) for y in range(rows)))
+                app.after_render += capture
+                pipe.send_text('/quit\r')
+                app.run()
+                self.assertTrue(any('CHECK ANSWER' in frame and '/help' in frame for frame in frames))
 
 
 if __name__ == '__main__':

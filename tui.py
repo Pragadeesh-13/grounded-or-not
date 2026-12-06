@@ -87,11 +87,12 @@ class Session:
         for report in output if isinstance(output, list) else [output]:
             lines += [report.get('name', 'Claim review').replace('_', ' ').upper(), '']
             counts = report['summary']
-            lines += ['  '.join(f'{counts[label]} {label}' for label in counts), '']
+            lines += ['   /   '.join(f'{counts[label]} {label}' for label in counts), '']
             for index, claim in enumerate(report['claims'], 1):
-                lines += [f"[{index:02}] {claim['verdict'].upper()}", claim['claim'], '',
-                          'Evidence: ' + (claim['evidence'] or 'No matching evidence found.'),
-                          claim['reason'], '', '']
+                lines += [f"[{index:02}] {claim['verdict'].upper()}",
+                          '  ' + claim['claim'], '',
+                          '  Evidence: ' + (claim['evidence'] or 'No matching evidence found.'),
+                          '  Reason: ' + claim['reason'], '']
         lines += ['Review uncertain claims manually. Unsupported does not mean false.']
         return clean('\n'.join(lines))
 
@@ -99,10 +100,9 @@ class Session:
 def build_app(session, no_color=False, **kwargs):
     from prompt_toolkit import Application
     from prompt_toolkit.completion import WordCompleter
-    from prompt_toolkit.filters import Condition
     from prompt_toolkit.application.current import get_app
     from prompt_toolkit.key_binding import KeyBindings
-    from prompt_toolkit.layout import HSplit, VSplit, Window, Layout, FloatContainer, Float, ConditionalContainer
+    from prompt_toolkit.layout import HSplit, VSplit, Window, Layout, FloatContainer, Float
     from prompt_toolkit.layout.controls import FormattedTextControl
     from prompt_toolkit.layout.menus import CompletionsMenu
     from prompt_toolkit.history import InMemoryHistory
@@ -119,12 +119,12 @@ def build_app(session, no_color=False, **kwargs):
                     style = 'class:border'
                 elif line.startswith('> '):
                     style = 'class:command'
-                elif line.startswith(('  /', 'GROUNDED', '  ___', ' / __', '| (_', ' \\___')):
+                elif line.startswith(('  /', 'GROUNDED', 'CLAIM REVIEW', 'SUPPORTED', 'UNSUPPORTED', 'IN BETWEEN')):
                     style = 'class:accent'
                 elif line.startswith('['):
                     style = ('class:unsupported' if 'UNSUPPORTED' in line else
                              'class:uncertain' if 'UNCERTAIN' in line else 'class:supported')
-                elif line.startswith('Evidence:'):
+                elif line.lstrip().startswith(('Evidence:', 'Reason:')):
                     style = 'class:muted'
                 return [(style, line)]
             return line_tokens
@@ -138,9 +138,13 @@ def build_app(session, no_color=False, **kwargs):
                       style='class:body', lexer=VerdictLexer())
     history = []
     theme = ['dark']
-    welcome = ("GROUNDED / Policy answer checker\n"
-               "Type /help for commands, /demo to explore, or /policy to load a reference.")
-    notice_visible = [True]
+    welcome = ("CHECK AN ANSWER\n\n"
+               "Check what your answer actually says.\n"
+               "Each claim gets a verdict and its source evidence.\n\n"
+               "  /reference PATH   Load your policy\n"
+               "  /policy           Paste a policy instead\n"
+               "  /demo             Try the three examples\n\n"
+               "Load a policy, then paste an answer below.")
 
     review.text = welcome
 
@@ -148,7 +152,7 @@ def build_app(session, no_color=False, **kwargs):
         divider = ''
         if separate and review.text:
             from prompt_toolkit.application.current import get_app
-            width = max(1, get_app().output.get_size().columns - 2)
+            width = max(1, get_app().output.get_size().columns - 6)
             divider = '\u2500' * width + '\n\n'
         review.text = (review.text + '\n\n' + divider + clean(text)).strip('\n')
         review.buffer.cursor_position = len(review.text)
@@ -190,8 +194,8 @@ def build_app(session, no_color=False, **kwargs):
         editor.buffer.insert_text('\n')
 
     @keys.add('escape')
-    def dismiss_notice(event):
-        notice_visible[0] = False
+    def close_completion(event):
+        editor.buffer.cancel_completion()
 
     @keys.add('c-p')
     def palette(event):
@@ -229,44 +233,57 @@ def build_app(session, no_color=False, **kwargs):
 
     def header():
         return [
-            ('class:logo', '  [ / ]  '), ('class:title', 'G R O U N D E D'),
-            ('class:muted', '   /   evidence before confidence\n'),
-            ('class:muted', '         Policy answer review\n'),
-            ('class:accent', '         Reference  '),
-            ('class:muted', clean(session.source)),
+            ('class:title', 'GROUNDED'), ('class:muted', '  /  policy answer review\n'),
+            ('class:muted', 'Reference  '),
+            ('class:accent' if session.reference else 'class:muted', clean(session.source)),
         ]
 
-    notice = Window(FormattedTextControl([
-        ('class:accent', '  01  '), ('', 'Load a policy  '),
-        ('class:muted', '/reference PATH or /policy\n'),
-        ('class:accent', '  02  '), ('', 'Check an answer  '),
-        ('class:muted', 'paste text or /answer PATH   |   esc hides this guide'),
-    ]), height=2, wrap_lines=True)
+    def totals():
+        if session.latest is None:
+            return [('class:muted', 'No review yet')]
+        reports = session.latest if isinstance(session.latest, list) else [session.latest]
+        counts = {label: sum(report['summary'][label] for report in reports)
+                  for label in ('supported', 'uncertain', 'unsupported')}
+        fragments = []
+        if isinstance(session.latest, list):
+            fragments.append(('class:muted', 'Examples   '))
+        for label, count in counts.items():
+            if fragments:
+                fragments.append(('class:muted', '  /  '))
+            display = {'supported': 'supported', 'uncertain': 'review', 'unsupported': 'no match'}[label] if get_app().output.get_size().columns < 75 else label
+            fragments.append(('class:' + label, f'{count} {display}'))
+        return fragments
+
     footer = VSplit([
-        Window(FormattedTextControl(' /help shortcuts | tab complete | up/down history'), height=1, style='class:muted'),
+        Window(FormattedTextControl(lambda: '/help | tab' if get_app().output.get_size().columns < 75 else '/help  |  tab complete  |  ctrl+l clear'), height=1, style='class:muted'),
         Window(FormattedTextControl(lambda: [('class:accent', 'policy loaded' if session.reference else 'awaiting policy'),
             ('class:muted', ' | ' + ('writing policy' if session.mode == 'policy' else 'ready'))]),
                width=28, height=1, align='RIGHT'),
     ], height=1)
-    root = FloatContainer(content=HSplit([
+    workspace = HSplit([
         Window(height=1),
-        Window(FormattedTextControl(header), height=3),
+        Window(FormattedTextControl(header), height=2),
         Window(height=1),
-        ConditionalContainer(notice, filter=Condition(lambda: notice_visible[0])),
+        Window(FormattedTextControl(totals), height=1),
+        Window(height=1),
         review,
         Window(height=1, char='\u2500', style='class:border'),
+        Window(FormattedTextControl(lambda: [('class:accent', 'PASTE POLICY' if session.mode == 'policy' else 'CHECK ANSWER'),
+            ('class:muted', '   enter submit / alt+enter newline')]), height=1),
         editor,
         Window(height=1, char='\u2500', style='class:border'),
         footer,
-    ]), floats=[Float(xcursor=True, ycursor=True,
+    ])
+    root = FloatContainer(content=VSplit([Window(width=2), workspace, Window(width=2)]),
+                          floats=[Float(xcursor=True, ycursor=True,
                       content=CompletionsMenu(max_height=9, scroll_offset=1))])
     style = Style.from_dict({
         '': 'bg:#080808 #dddddd', 'body': 'bg:#080808 #dddddd',
         'title': 'bold #f5d547', 'notice': '#f5ce58',
-        'command': 'bold #f5d547', 'border': '#7c6a24',
+        'command': 'bold #dddddd', 'border': '#454236',
         'logo': 'bold #f5d547', 'accent': '#f5d547', 'muted': '#969ba0',
         'supported': 'bold #7fd88f', 'uncertain': 'bold #f5cf8c', 'unsupported': 'bold #e06c75',
-        'composer': 'bg:#080808 #eeeeee', 'sidebar': 'bg:#080808 #eeeeee',
+        'composer': 'bg:#13130f #eeeeee', 'sidebar': 'bg:#080808 #eeeeee',
         'footer': 'bg:#080808 #969ba0', 'scrollbar.background': 'bg:#202020',
         'scrollbar.button': 'bg:#7c6a24', 'completion-menu.completion': 'bg:#252525 #eeeeee',
         'completion-menu.completion.current': 'bg:#f5d547 #141414',

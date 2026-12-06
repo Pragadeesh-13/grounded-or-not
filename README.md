@@ -33,12 +33,15 @@ print(result["claims"][0])
 
 ## Full-screen terminal
 
-The interactive workspace uses Grounded's own visual identity: a black canvas,
-a compact bracketed evidence mark, yellow accents, and a live reference status.
-A two-step guide explains how to load a policy and check an answer; Escape hides
-it. The three-line composer sits between horizontal rules below the transcript.
-Responses have separators, with completion and keyboard hints nearby. Reference
-screenshots informed the spacing and hierarchy rather than the branding.
+The full-screen workspace uses black and yellow, consistent two-column-character
+margins, and a compact header showing the loaded reference. Verdict totals remain
+visible above the transcript. Each claim separates the answer text, source evidence,
+and reason; yellow marks actions while green and red distinguish verdicts.
+The three-line input stays at the bottom, with command completion and keyboard hints.
+
+The design adapts the design-taste skill's hierarchy, equal edges, restrained
+accents, and plain copy to a terminal. Its website assets and browser gates do not
+apply to this Python UI. Layout checks cover 48x20, 100x32, and 160x45 terminals.
 
 Install the UI dependency once, then launch:
 
