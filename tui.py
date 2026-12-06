@@ -113,7 +113,9 @@ def build_app(session, no_color=False, **kwargs):
             def line_tokens(index):
                 line = document.lines[index]
                 style = ''
-                if line.startswith('$ '):
+                if line and set(line) == {'\u2500'}:
+                    style = 'class:border'
+                elif line.startswith('$ '):
                     style = 'class:command'
                 elif line.startswith(('  /', 'GROUNDED', '  ___', ' / __', '| (_', ' \\___')):
                     style = 'class:accent'
@@ -148,8 +150,13 @@ Tab to autocomplete  -  Up / Down to browse history
 """).strip('\n')
     review.text = welcome
 
-    def append(text):
-        review.text = (review.text + '\n\n' + clean(text)).strip('\n')
+    def append(text, separate=False):
+        divider = ''
+        if separate and review.text:
+            from prompt_toolkit.application.current import get_app
+            width = max(1, get_app().output.get_size().columns - 2)
+            divider = '\u2500' * width + '\n\n'
+        review.text = (review.text + '\n\n' + divider + clean(text)).strip('\n')
         review.buffer.cursor_position = len(review.text)
 
     keys = KeyBindings()
@@ -166,7 +173,7 @@ Tab to autocomplete  -  Up / Down to browse history
         if command == '/clear':
             review.text = ''
             return
-        append('$ ' + value)
+        append('$ ' + value, separate=True)
         if command == '/welcome':
             append(welcome)
         elif command == '/history':
@@ -222,7 +229,7 @@ Tab to autocomplete  -  Up / Down to browse history
 
     root = FloatContainer(content=HSplit([
         review,
-        Window(height=1, char='?', style='class:border'),
+        Window(height=1, char='\u2500', style='class:border'),
         editor,
         Window(FormattedTextControl(lambda: [
             ('class:muted', ' tab complete ? ?? history ? ctrl+l clear'),
