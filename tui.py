@@ -1,4 +1,4 @@
-﻿"""Full-screen OpenCode-style workspace; optional prompt_toolkit dependency."""
+﻿"""Full-screen transcript terminal; optional prompt_toolkit dependency."""
 import json
 from pathlib import Path
 
@@ -46,6 +46,7 @@ class Session:
                              '/new                  Clear the workspace\n'
                              '/quit                 Exit\n\n'
                              'Enter submits  |  Alt+Enter adds a line\n'
+                             '/clear /welcome /history /theme are available in the full-screen UI.\n'
                              'Tab completes commands  |  Ctrl+P opens commands\n'
                              'PageUp / PageDown scroll the review  |  Ctrl+C clears input')
             elif command == '/new':
@@ -97,14 +98,13 @@ class Session:
 
 def build_app(session, no_color=False, **kwargs):
     from prompt_toolkit import Application
-    from prompt_toolkit.application.current import get_app
     from prompt_toolkit.completion import WordCompleter
-    from prompt_toolkit.filters import Condition
     from prompt_toolkit.key_binding import KeyBindings
-    from prompt_toolkit.layout import HSplit, VSplit, Window, Layout, ConditionalContainer
+    from prompt_toolkit.layout import HSplit, Window, Layout, FloatContainer, Float
     from prompt_toolkit.layout.controls import FormattedTextControl
-    from prompt_toolkit.layout.dimension import Dimension
-    from prompt_toolkit.styles import Style
+    from prompt_toolkit.layout.menus import CompletionsMenu
+    from prompt_toolkit.history import InMemoryHistory
+    from prompt_toolkit.styles import Style, DynamicStyle
     from prompt_toolkit.widgets import TextArea
     from prompt_toolkit.lexers import Lexer
 
@@ -113,7 +113,11 @@ def build_app(session, no_color=False, **kwargs):
             def line_tokens(index):
                 line = document.lines[index]
                 style = ''
-                if line.startswith('['):
+                if line.startswith('$ '):
+                    style = 'class:command'
+                elif line.startswith(('  /', 'GROUNDED', '  ___', ' / __', '| (_', ' \\___')):
+                    style = 'class:accent'
+                elif line.startswith('['):
                     style = ('class:unsupported' if 'UNSUPPORTED' in line else
                              'class:uncertain' if 'UNCERTAIN' in line else 'class:supported')
                 elif line.startswith('Evidence:'):
@@ -121,10 +125,33 @@ def build_app(session, no_color=False, **kwargs):
                 return [(style, line)]
             return line_tokens
 
-    commands = ['/demo', '/reference', '/policy', '/answer', '/check', '/save', '/new', '/help', '/quit']
-    editor = TextArea(height=3, multiline=True, prompt='  > ', wrap_lines=True,
-                      style='class:composer', completer=WordCompleter(commands))
-    review = TextArea(read_only=True, scrollbar=True, wrap_lines=True, style='class:body', lexer=VerdictLexer())
+    commands = ['/demo', '/reference', '/policy', '/answer', '/check', '/save', '/new',
+                '/help', '/quit', '/clear', '/welcome', '/history', '/theme']
+    editor = TextArea(height=1, multiline=True, prompt='$ ', wrap_lines=False,
+                      style='class:composer', completer=WordCompleter(commands, sentence=True),
+                      complete_while_typing=True, history=InMemoryHistory())
+    review = TextArea(read_only=True, scrollbar=True, wrap_lines=True,
+                      style='class:body', lexer=VerdictLexer())
+    history = []
+    theme = ['dark']
+    welcome = (r"""
+  ___  ___  ___  _   _ _  _ ___  ___ ___
+ / __|| _ \ / _ \| | | | \| |   \| __|   \
+| (_ ||   /| (_) | |_| | .` | |) | _|| |) |
+ \___||_|_\ \___/ \___/|_|\_|___/|___|___/
+
+GROUNDED / Policy answer checker
+Check the claim. Trace the evidence.
+
+Type '/help' to get started.
+Tab to autocomplete  -  Up / Down to browse history
+""").strip('\n')
+    review.text = welcome
+
+    def append(text):
+        review.text = (review.text + '\n\n' + clean(text)).strip('\n')
+        review.buffer.cursor_position = len(review.text)
+
     keys = KeyBindings()
 
     @keys.add('enter')
@@ -132,12 +159,29 @@ def build_app(session, no_color=False, **kwargs):
         value = editor.text
         if not value.strip():
             return
-        if not session.execute(value):
-            event.app.exit()
-            return
+        history.append(value)
+        editor.buffer.append_to_history()
         editor.text = ''
-        review.text = clean(session.text)
-        review.buffer.cursor_position = 0
+        command = value.strip()
+        if command == '/clear':
+            review.text = ''
+            return
+        append('$ ' + value)
+        if command == '/welcome':
+            append(welcome)
+        elif command == '/history':
+            append('Command history\n' + '\n'.join(f'{i:>3}  {clean(item)}' for i, item in enumerate(history, 1)))
+        elif command == '/theme':
+            theme[0] = 'light' if theme[0] == 'dark' else 'dark'
+            append('Theme: ' + theme[0])
+        else:
+            if not session.execute(value):
+                event.app.exit()
+                return
+            if command == '/new':
+                review.text = welcome
+            else:
+                append(session.text)
 
     @keys.add('escape', 'enter')
     def newline(event):
@@ -145,12 +189,24 @@ def build_app(session, no_color=False, **kwargs):
 
     @keys.add('c-p')
     def palette(event):
-        session.execute('/help')
-        review.text = session.text
+        editor.text = '/'
+        editor.buffer.start_completion(select_first=False)
 
     @keys.add('c-c')
     def cancel(event):
         editor.text = ''
+
+    @keys.add('c-l')
+    def clear_screen(event):
+        review.text = ''
+
+    @keys.add('up')
+    def previous(event):
+        editor.buffer.history_backward()
+
+    @keys.add('down')
+    def following(event):
+        editor.buffer.history_forward()
 
     @keys.add('c-d')
     def quit_app(event):
@@ -164,46 +220,37 @@ def build_app(session, no_color=False, **kwargs):
     def page_down(event):
         review.buffer.cursor_down(count=10)
 
-    def home():
-        return [('class:logo', '\n\n     G R O U N D E D\n'),
-                ('class:muted', '\n     Check the claim. Trace the evidence.\n\n'
-                 '     Load a policy, then paste an answer.\n'
-                 '     /demo to explore    /policy to begin\n')]
-
-    def context():
-        return [('class:accent', '\n  Context\n\n'),
-                ('', '  Reference\n'), ('class:muted', '  ' + clean(session.source) + '\n\n'),
-                ('', '  Engine\n'), ('class:muted', '  Deterministic / local\n  No API key\n\n'),
-                ('', '  Review\n'), ('class:muted', '  Evidence per claim\n  Abstains when uncertain\n')]
-
-    has_text = Condition(lambda: bool(session.text))
-    home_panel = HSplit([Window(), Window(FormattedTextControl(home), height=12, align='CENTER'), Window()])
-    body = HSplit([ConditionalContainer(home_panel, filter=~has_text),
-                   ConditionalContainer(review, filter=has_text)])
-    sidebar = ConditionalContainer(
-        Window(FormattedTextControl(context), width=28, wrap_lines=True, style='class:sidebar'),
-        filter=Condition(lambda: get_app().output.get_size().columns >= 110))
-    root = HSplit([
-        Window(FormattedTextControl([('class:accent', '  grounded'), ('class:muted', ' / claim review')]), height=1),
-        VSplit([body, sidebar]),
-        Window(height=1),
-        Window(FormattedTextControl(lambda: [('class:accent', '  Policy' if session.mode == 'policy' else '  Check'),
-                                             ('class:muted', '   Deterministic  /  Local')]), height=1, style='class:composer'),
+    root = FloatContainer(content=HSplit([
+        review,
+        Window(height=1, char='?', style='class:border'),
         editor,
-        Window(FormattedTextControl('  enter submit   alt+enter newline   tab complete   ctrl+p commands'), height=1, style='class:muted'),
-        Window(FormattedTextControl(lambda: '  ' + clean(str(Path.cwd())) + '    /    ctrl+d exit'), height=1, style='class:footer'),
-    ])
+        Window(FormattedTextControl(lambda: [
+            ('class:muted', ' tab complete ? ?? history ? ctrl+l clear'),
+            ('class:accent', '    grounded v1.0  |  ' + ('policy' if session.mode == 'policy' else 'check')),
+        ]), height=1, style='class:footer'),
+    ]), floats=[Float(xcursor=True, ycursor=True,
+                      content=CompletionsMenu(max_height=9, scroll_offset=1))])
     style = Style.from_dict({
-        '': 'bg:#141414 #eeeeee', 'body': 'bg:#141414 #eeeeee',
-        'logo': 'bold #eeeeee', 'accent': '#fab283', 'muted': '#999999',
+        '': 'bg:#23222e #ded9df', 'body': 'bg:#23222e #ded9df',
+        'command': 'bold #ded9df', 'border': '#76627e',
+        'logo': 'bold #d6c357', 'accent': '#d6c357', 'muted': '#928493',
         'supported': 'bold #7fd88f', 'uncertain': 'bold #f5cf8c', 'unsupported': 'bold #e06c75',
-        'composer': 'bg:#202020 #eeeeee', 'sidebar': 'bg:#191919 #eeeeee',
-        'footer': 'bg:#191919 #999999', 'scrollbar.background': 'bg:#202020',
+        'composer': 'bg:#34313f #eeeeee', 'sidebar': 'bg:#23222e #eeeeee',
+        'footer': 'bg:#23222e #928493', 'scrollbar.background': 'bg:#202020',
         'scrollbar.button': 'bg:#555555', 'completion-menu.completion': 'bg:#252525 #eeeeee',
         'completion-menu.completion.current': 'bg:#fab283 #141414',
     })
+    light_style = Style.from_dict({
+        '': 'bg:#f3eef3 #302637', 'body': 'bg:#f3eef3 #302637',
+        'command': 'bold #302637', 'accent': '#816000', 'muted': '#75647b',
+        'border': '#92739e', 'composer': 'bg:#e1d6e5 #302637',
+        'footer': 'bg:#f3eef3 #75647b', 'supported': '#27703c',
+        'uncertain': '#816000', 'unsupported': '#b12d4b',
+        'completion-menu.completion': 'bg:#e1d6e5 #302637',
+        'completion-menu.completion.current': 'bg:#765b80 #ffffff',
+    })
     return Application(layout=Layout(root, focused_element=editor), key_bindings=keys,
-                       style=Style([]) if no_color else style, full_screen=True,
+                       style=DynamicStyle(lambda: Style([]) if no_color else (light_style if theme[0] == 'light' else style)), full_screen=True,
                        mouse_support=True, **kwargs)
 
 

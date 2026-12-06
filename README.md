@@ -33,10 +33,11 @@ print(result["claims"][0])
 
 ## Full-screen terminal
 
-The interactive workspace follows [OpenCode's terminal layout](https://opencode.ai/terminal):
-a dark canvas, centered home wordmark, bottom composer, warm accent colors,
-keyboard hints, and a context sidebar on wide terminals. This is an independent
-checker interface, not a pixel-identical copy of OpenCode or its agent features.
+The interactive workspace follows the supplied terminal reference: a purple-black
+canvas, yellow ASCII wordmark, persistent command transcript, and a slim `$` prompt
+at the bottom. The footer shows keyboard hints. Completion suggestions appear as
+you type slash commands. The app fills your terminal; window borders and the
+background outside the terminal are controlled by your terminal emulator.
 
 Install the UI dependency once, then launch:
 
@@ -56,9 +57,12 @@ Inside the workspace:
 ```
 
 Or use `/policy`, submit pasted policy text, then submit an answer. Enter submits,
-Alt+Enter inserts a line, Tab completes slash commands, Ctrl+P shows commands,
+Alt+Enter inserts a line, Tab completes slash commands, Ctrl+P opens command completion,
 PageUp/PageDown scroll the review, Ctrl+C clears the composer, and Ctrl+D exits.
-Mouse scrolling is supported. `/new` clears the workspace. Paths may contain spaces.
+Mouse scrolling is supported. `/new` clears the workspace and loaded policy. `/clear` (or Ctrl+L) clears only
+the visible transcript. `/welcome` replays the welcome message, `/history` lists
+session commands, and `/theme` switches between dark and light colors. Up/Down
+recall previous commands. Session history is kept in memory and is not saved to disk. Paths may contain spaces.
 Saving refuses to overwrite existing files. `/help` lists all commands.
 
 `--no-color` or `NO_COLOR` disables the theme. Without the optional dependency,

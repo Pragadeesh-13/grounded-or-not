@@ -40,6 +40,27 @@ class WorkspaceTests(unittest.TestCase):
             app.run()
         self.assertEqual(session.latest['summary']['supported'], 1)
 
+    def test_transcript_history_theme_and_clear(self):
+        try:
+            from prompt_toolkit.input import create_pipe_input
+            from prompt_toolkit.output import DummyOutput
+            from tui import build_app
+        except ImportError:
+            self.skipTest('Optional UI dependency not installed')
+        for commands, expected, absent in (
+            ('/help\r/theme\r/history\r/quit\r', 'Theme: light', None),
+            ('/help\r/clear\r/welcome\r/quit\r', 'GROUNDED / Policy answer checker', 'COMMANDS'),
+        ):
+            with self.subTest(commands=commands), create_pipe_input() as pipe:
+                app = build_app(Session(check, lambda: []), input=pipe, output=DummyOutput())
+                pipe.send_text(commands)
+                app.run()
+                contents = '\n'.join(control.buffer.text for control in app.layout.find_all_controls()
+                                     if hasattr(control, 'buffer'))
+                self.assertIn(expected, contents)
+                if absent:
+                    self.assertNotIn(absent, contents)
+
 
 if __name__ == '__main__':
     unittest.main()
