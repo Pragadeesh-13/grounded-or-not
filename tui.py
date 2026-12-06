@@ -103,7 +103,6 @@ def build_app(session, no_color=False, **kwargs):
     from prompt_toolkit.application.current import get_app
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import HSplit, VSplit, Window, Layout, FloatContainer, Float, ConditionalContainer
-    from prompt_toolkit.layout.dimension import Dimension
     from prompt_toolkit.layout.controls import FormattedTextControl
     from prompt_toolkit.layout.menus import CompletionsMenu
     from prompt_toolkit.history import InMemoryHistory
@@ -142,14 +141,6 @@ def build_app(session, no_color=False, **kwargs):
     welcome = ("GROUNDED / Policy answer checker\n"
                "Type /help for commands, /demo to explore, or /policy to load a reference.")
     notice_visible = [True]
-
-    def review_height():
-        available = max(3, get_app().output.get_size().rows - 14)
-        lines = review.buffer.document.line_count + sum(len(line) // max(1, get_app().output.get_size().columns - 2)
-                                                       for line in review.text.splitlines())
-        return Dimension(min=2, preferred=min(lines + 1, available), max=max(2, min(lines + 1, available)))
-
-    review.window.height = review_height
 
     review.text = welcome
 
@@ -267,7 +258,6 @@ def build_app(session, no_color=False, **kwargs):
         editor,
         Window(height=1, char='\u2500', style='class:border'),
         footer,
-        Window(),
     ]), floats=[Float(xcursor=True, ycursor=True,
                       content=CompletionsMenu(max_height=9, scroll_offset=1))])
     style = Style.from_dict({
