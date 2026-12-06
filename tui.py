@@ -99,8 +99,11 @@ class Session:
 def build_app(session, no_color=False, **kwargs):
     from prompt_toolkit import Application
     from prompt_toolkit.completion import WordCompleter
+    from prompt_toolkit.filters import Condition
+    from prompt_toolkit.application.current import get_app
     from prompt_toolkit.key_binding import KeyBindings
-    from prompt_toolkit.layout import HSplit, Window, Layout, FloatContainer, Float
+    from prompt_toolkit.layout import HSplit, VSplit, Window, Layout, FloatContainer, Float, ConditionalContainer
+    from prompt_toolkit.layout.dimension import Dimension
     from prompt_toolkit.layout.controls import FormattedTextControl
     from prompt_toolkit.layout.menus import CompletionsMenu
     from prompt_toolkit.history import InMemoryHistory
@@ -115,7 +118,7 @@ def build_app(session, no_color=False, **kwargs):
                 style = ''
                 if line and set(line) == {'\u2500'}:
                     style = 'class:border'
-                elif line.startswith('$ '):
+                elif line.startswith('> '):
                     style = 'class:command'
                 elif line.startswith(('  /', 'GROUNDED', '  ___', ' / __', '| (_', ' \\___')):
                     style = 'class:accent'
@@ -129,25 +132,25 @@ def build_app(session, no_color=False, **kwargs):
 
     commands = ['/demo', '/reference', '/policy', '/answer', '/check', '/save', '/new',
                 '/help', '/quit', '/clear', '/welcome', '/history', '/theme']
-    editor = TextArea(height=3, multiline=True, prompt='$ ', wrap_lines=True,
+    editor = TextArea(height=3, multiline=True, prompt='> ', wrap_lines=True,
                       style='class:composer', completer=WordCompleter(commands, sentence=True),
                       complete_while_typing=True, history=InMemoryHistory())
     review = TextArea(read_only=True, scrollbar=True, wrap_lines=True,
                       style='class:body', lexer=VerdictLexer())
     history = []
     theme = ['dark']
-    welcome = (r"""
-  ___  ___  ___  _   _ _  _ ___  ___ ___
- / __|| _ \ / _ \| | | | \| |   \| __|   \
-| (_ ||   /| (_) | |_| | .` | |) | _|| |) |
- \___||_|_\ \___/ \___/|_|\_|___/|___|___/
+    welcome = ("GROUNDED / Policy answer checker\n"
+               "Type /help for commands, /demo to explore, or /policy to load a reference.")
+    notice_visible = [True]
 
-GROUNDED / Policy answer checker
-Check the claim. Trace the evidence.
+    def review_height():
+        available = max(3, get_app().output.get_size().rows - 19)
+        lines = review.buffer.document.line_count + sum(len(line) // max(1, get_app().output.get_size().columns - 2)
+                                                       for line in review.text.splitlines())
+        return Dimension(min=2, preferred=min(lines + 1, available), max=max(2, min(lines + 1, available)))
 
-Type '/help' to get started.
-Tab to autocomplete  -  Up / Down to browse history
-""").strip('\n')
+    review.window.height = review_height
+
     review.text = welcome
 
     def append(text, separate=False):
@@ -174,7 +177,7 @@ Tab to autocomplete  -  Up / Down to browse history
             review.text = welcome
             review.buffer.cursor_position = 0
             return
-        append('$ ' + value, separate=True)
+        append('> ' + value, separate=True)
         if command == '/welcome':
             append(welcome)
         elif command == '/history':
@@ -194,6 +197,10 @@ Tab to autocomplete  -  Up / Down to browse history
     @keys.add('escape', 'enter')
     def newline(event):
         editor.buffer.insert_text('\n')
+
+    @keys.add('escape')
+    def dismiss_notice(event):
+        notice_visible[0] = False
 
     @keys.add('c-p')
     def palette(event):
@@ -229,27 +236,59 @@ Tab to autocomplete  -  Up / Down to browse history
     def page_down(event):
         review.buffer.cursor_down(count=10)
 
+    pixel_colors = ['#58baf7', '#57c8b5', '#83cc63', '#dbce56', '#f4ab4e', '#eb785d', '#ac7eda', '#6699ff']
+
+    def header():
+        pixels = ['00111100', '01100110', '11000000', '11011110', '11000110', '01100110', '00111100']
+        details = ['Grounded CLI 1.0', 'Policy answer checker', 'Deterministic engine (local)',
+                   clean(str(Path.cwd())), '', 'No API key required', '']
+        fragments = []
+        for row, label in zip(pixels, details):
+            fragments.append(('', '  '))
+            for index, pixel in enumerate(row):
+                fragments.append(('class:pixel' + str(index) if pixel == '1' else '', '\u2588' if pixel == '1' else ' '))
+            fragments.append(('class:title' if label == details[0] else 'class:muted', '    ' + label + '\n'))
+        return fragments
+
+    notice = Window(FormattedTextControl([
+        ('class:notice', ' | '), ('', 'Ground your answer in the policy.\n'),
+        ('class:notice', ' | '), ('class:muted', 'Load a reference, check each claim, and inspect the evidence.\n'),
+        ('class:notice', ' | '), ('class:muted', 'esc to dismiss'),
+    ]), height=3, wrap_lines=True)
+    footer = VSplit([
+        Window(FormattedTextControl(' /help shortcuts | tab complete | up/down history'), height=1, style='class:muted'),
+        Window(FormattedTextControl(lambda: [('class:notice', 'local'),
+            ('class:muted', ' | Grounded | ' + ('policy' if session.mode == 'policy' else 'check'))]),
+               width=28, height=1, align='RIGHT'),
+    ], height=1)
     root = FloatContainer(content=HSplit([
+        Window(height=1),
+        Window(FormattedTextControl(header), height=7),
+        Window(height=1),
+        ConditionalContainer(notice, filter=Condition(lambda: notice_visible[0])),
         review,
         Window(height=1, char='\u2500', style='class:border'),
         editor,
-        Window(FormattedTextControl(lambda: [
-            ('class:muted', ' tab complete | up/down history | ctrl+l clear'),
-            ('class:accent', '    grounded v1.0  |  ' + ('policy' if session.mode == 'policy' else 'check')),
-        ]), height=1, style='class:footer'),
+        Window(height=1, char='\u2500', style='class:border'),
+        footer,
+        Window(),
     ]), floats=[Float(xcursor=True, ycursor=True,
                       content=CompletionsMenu(max_height=9, scroll_offset=1))])
     style = Style.from_dict({
-        '': 'bg:#23222e #ded9df', 'body': 'bg:#23222e #ded9df',
-        'command': 'bold #ded9df', 'border': '#76627e',
-        'logo': 'bold #d6c357', 'accent': '#d6c357', 'muted': '#928493',
+        **{f'pixel{i}': color for i, color in enumerate(pixel_colors)},
+        '': 'bg:#0c0c0c #dddddd', 'body': 'bg:#0c0c0c #dddddd',
+        'title': 'bold #8ab4f8', 'notice': '#f5ce58',
+        'command': 'bold #8ab4f8', 'border': '#44484c',
+        'logo': 'bold #8ab4f8', 'accent': '#8ab4f8', 'muted': '#969ba0',
         'supported': 'bold #7fd88f', 'uncertain': 'bold #f5cf8c', 'unsupported': 'bold #e06c75',
-        'composer': 'bg:#34313f #eeeeee', 'sidebar': 'bg:#23222e #eeeeee',
-        'footer': 'bg:#23222e #928493', 'scrollbar.background': 'bg:#202020',
+        'composer': 'bg:#0c0c0c #eeeeee', 'sidebar': 'bg:#0c0c0c #eeeeee',
+        'footer': 'bg:#0c0c0c #969ba0', 'scrollbar.background': 'bg:#202020',
         'scrollbar.button': 'bg:#555555', 'completion-menu.completion': 'bg:#252525 #eeeeee',
         'completion-menu.completion.current': 'bg:#fab283 #141414',
     })
     light_style = Style.from_dict({
+        **{f'pixel{i}': color for i, color in enumerate(pixel_colors)},
+        'title': 'bold #345e9c', 'notice': '#8a6800',
         '': 'bg:#f3eef3 #302637', 'body': 'bg:#f3eef3 #302637',
         'command': 'bold #302637', 'accent': '#816000', 'muted': '#75647b',
         'border': '#92739e', 'composer': 'bg:#e1d6e5 #302637',

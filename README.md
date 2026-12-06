@@ -33,11 +33,12 @@ print(result["claims"][0])
 
 ## Full-screen terminal
 
-The interactive workspace follows the supplied terminal reference: a purple-black
-canvas, yellow ASCII wordmark, persistent command transcript, and a slim `$` prompt
-at the bottom. The footer shows keyboard hints. Completion suggestions appear as
-you type slash commands. The app fills your terminal; window borders and the
-background outside the terminal are controlled by your terminal emulator.
+The interactive workspace follows the supplied terminal screenshot: a black
+canvas, rainbow pixel logo, compact blue title and local engine details,
+dismissible yellow notice, and a three-line `>` composer between horizontal rules.
+The prompt follows the transcript near the top of the screen. A split footer shows
+shortcuts and engine status. Responses retain horizontal separators, and command
+completion appears as you type. Escape dismisses the notice.
 
 Install the UI dependency once, then launch:
 
