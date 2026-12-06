@@ -1,7 +1,8 @@
 # Grounded or not
 
 A small, deterministic checker for a support answer against a reference policy.
-Python 3.10+; standard library only. No API keys, model downloads, or installation.
+Python 3.10+. The checker and JSON CLI use only the standard library.
+The optional full-screen interface uses prompt_toolkit. No API keys or model downloads.
 
 Run all three original examples with one command:
 
@@ -30,45 +31,51 @@ result = check("Refunds take 5 days.", "Refunds take 5 days.")
 print(result["claims"][0])
 ```
 
-## Interactive terminal
+## Full-screen terminal
 
-Start a persistent session with a welcome screen, colored verdicts, wrapped
-claim text, and evidence panels:
+The interactive workspace follows [OpenCode's terminal layout](https://opencode.ai/terminal):
+a dark canvas, centered home wordmark, bottom composer, warm accent colors,
+keyboard hints, and a context sidebar on wide terminals. This is an independent
+checker interface, not a pixel-identical copy of OpenCode or its agent features.
+
+Install the UI dependency once, then launch:
 
 ```sh
+python -m pip install -r requirements.txt
 python checker.py
 ```
 
-Inside the session:
+Inside the workspace:
 
 ```text
+/demo
 /reference examples/policy.txt
 /answer examples/answer.txt
-/check
-Refunds go to the original payment method.
-.end
 /save results.json
 /quit
 ```
 
-`/check` accepts multiple lines; finish with `.end` on its own line. `/demo`
-runs the examples and `/help` lists commands. Paths can contain spaces. A loaded
-reference stays available for repeated checks. Ctrl+C cancels an entry; Ctrl+D
-(or the platform EOF shortcut) exits. Saving refuses to overwrite existing files.
+Or use `/policy`, submit pasted policy text, then submit an answer. Enter submits,
+Alt+Enter inserts a line, Tab completes slash commands, Ctrl+P shows commands,
+PageUp/PageDown scroll the review, Ctrl+C clears the composer, and Ctrl+D exits.
+Mouse scrolling is supported. `/new` clears the workspace. Paths may contain spaces.
+Saving refuses to overwrite existing files. `/help` lists all commands.
 
-One-shot commands automatically use readable output in a terminal and JSON when
-redirected. Choose explicitly when needed:
+`--no-color` or `NO_COLOR` disables the theme. Without the optional dependency,
+the CLI falls back to the basic scrolling interface; `--plain` selects it directly.
+In plain mode, `/check` accepts multiple lines terminated by `.end`.
+
+One-shot commands use readable output in a terminal and JSON when redirected:
 
 ```sh
 python checker.py --demo --format pretty
 python checker.py --demo --format json
-python checker.py --demo --format pretty --no-color
+python checker.py --plain
 ```
 
-`NO_COLOR` also disables color. Interactive mode needs a real terminal; use file
-arguments or `--demo` in scripts. The interface uses only the standard library.
-Terminal output strips control characters from supplied text. The checker and
-JSON evidence preserve the original content.
+Interactive mode requires a real terminal. The core checking logic and JSON
+schema are shared by every interface. Terminal controls are stripped from displayed
+input, while JSON preserves original source text.
 
 Each claim has its original text, a verdict, a verbatim reference excerpt (or
 `null`), and a reason. JSON output also includes counts per verdict. CLI exit code

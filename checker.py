@@ -101,6 +101,7 @@ def main() -> None:
                         help="Output format: readable in a terminal, JSON when redirected")
     parser.add_argument("--no-color", action="store_true", help="Disable terminal colors")
     parser.add_argument("--interactive", action="store_true", help="Start an interactive session")
+    parser.add_argument("--plain", action="store_true", help="Use the basic scrolling interface")
     args = parser.parse_args()
     from terminal_ui import Terminal, interactive
     terminal = Terminal(color=False if args.no_color else None)
@@ -115,7 +116,18 @@ def main() -> None:
             parser.error("Use --interactive without --demo or file arguments.")
         if not sys.stdin.isatty():
             parser.error("Interactive mode requires a terminal. Use --demo or both file arguments.")
-        interactive(check, demo, terminal)
+        if args.plain:
+            interactive(check, demo, terminal)
+        else:
+            try:
+                from tui import run
+                import prompt_toolkit
+            except ImportError:
+                print("Full-screen UI: install with python -m pip install -r requirements.txt. Using plain mode.", file=sys.stderr)
+                interactive(check, demo, terminal)
+            else:
+                import os
+                run(check, demo, no_color=args.no_color or "NO_COLOR" in os.environ)
         return
     try:
         if args.demo:
