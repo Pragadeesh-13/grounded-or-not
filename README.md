@@ -34,7 +34,7 @@ print(result["claims"][0])
 ## Full-screen terminal
 
 The full-screen workspace uses a retro deep-blue canvas, bright green panel labels,
-and a black three-line command area. Three bordered panels show supported,
+and a matching blue three-line command area. Three bordered panels show supported,
 uncertain, and unsupported claim counts (dashes before the first check).
 The transcript fills the main panel; terminals at least 100 columns wide also
 show the loaded policy and session details. The sidebar hides on narrow terminals.

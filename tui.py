@@ -273,7 +273,7 @@ def build_app(session, no_color=False, **kwargs):
     footer = Window(FormattedTextControl('? for help'), height=1, style='class:footer')
     workspace = HSplit([
         Window(height=1),
-        Window(FormattedTextControl(header), height=lambda: 7 if large_logo() else 1),
+        Window(FormattedTextControl(header), height=lambda: 7 if large_logo() else 1, style='class:body'),
         Window(height=1),
         stats,
         Window(height=1),
@@ -282,7 +282,7 @@ def build_app(session, no_color=False, **kwargs):
         editor,
         footer,
     ])
-    root = FloatContainer(content=VSplit([Window(width=2), workspace, Window(width=2)]),
+    root = FloatContainer(content=VSplit([Window(width=2), workspace, Window(width=2)], style='class:body'),
                           floats=[Float(xcursor=True, ycursor=True,
                       content=CompletionsMenu(max_height=9, scroll_offset=1))])
     style = Style.from_dict({
@@ -292,9 +292,12 @@ def build_app(session, no_color=False, **kwargs):
         'command': 'bold #00ffff', 'border': '#9298df',
         'logo': 'bold #39ff14', 'accent': '#39ff14', 'muted': '#b7b9ed',
         'supported': 'bold #39ff14', 'uncertain': 'bold #ffff55', 'unsupported': 'bold #ff9f91',
-        'composer': 'bg:#000000 #eeeeee', 'sidebar': 'bg:#1000a8 #eeeeff',
-        'footer': 'bg:#000000 #00ffff', 'scrollbar.background': 'bg:#1000a8',
-        'scrollbar.button': 'bg:#9298df', 'completion-menu.completion': 'bg:#000000 #00ffff',
+        'composer': 'bg:#1000a8 #eeeeff', 'sidebar': 'bg:#1000a8 #eeeeff',
+        'footer': 'bg:#1000a8 #00ffff', 'scrollbar.background': 'bg:#1000a8',
+        'scrollbar.button': 'bg:#9298df', 'completion-menu.completion': 'bg:#1000a8 #00ffff',
+        'completion-menu': 'bg:#1000a8 #eeeeff',
+        'completion-menu.meta.completion': 'bg:#1000a8 #eeeeff',
+        'completion-menu.meta.completion.current': 'bg:#1000a8 #39ff14',
         'completion-menu.completion.current': 'bg:#39ff14 #000000',
     })
     light_style = Style.from_dict({
