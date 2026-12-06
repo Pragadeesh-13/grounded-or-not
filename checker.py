@@ -5,6 +5,7 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
+import sys
 
 
 # These words help grammar more than retrieval. They are NEVER removed when
@@ -96,14 +97,31 @@ def main() -> None:
     parser.add_argument("--reference", type=Path, help="UTF-8 reference file")
     parser.add_argument("--answer", type=Path, help="UTF-8 answer file")
     parser.add_argument("--demo", action="store_true", help="Run the three bundled examples")
+    parser.add_argument("--format", choices=("auto", "pretty", "json"), default="auto",
+                        help="Output format: readable in a terminal, JSON when redirected")
+    parser.add_argument("--no-color", action="store_true", help="Disable terminal colors")
+    parser.add_argument("--interactive", action="store_true", help="Start an interactive session")
     args = parser.parse_args()
+    from terminal_ui import Terminal, interactive
+    terminal = Terminal(color=False if args.no_color else None)
+
+    def demo():
+        cases = json.loads((Path(__file__).parent / "examples/cases.json").read_text(encoding="utf-8"))
+        return [{"name": case["name"], **check(case["reference"], case["answer"])}
+                for case in cases]
+
+    if args.interactive or not (args.demo or args.reference or args.answer):
+        if args.interactive and (args.demo or args.reference or args.answer):
+            parser.error("Use --interactive without --demo or file arguments.")
+        if not sys.stdin.isatty():
+            parser.error("Interactive mode requires a terminal. Use --demo or both file arguments.")
+        interactive(check, demo, terminal)
+        return
     try:
         if args.demo:
             if args.reference or args.answer:
                 parser.error("Use --demo alone, or provide both file arguments.")
-            cases = json.loads((Path(__file__).parent / "examples/cases.json").read_text(encoding="utf-8"))
-            output = [{"name": case["name"], **check(case["reference"], case["answer"])}
-                      for case in cases]
+            output = demo()
         else:
             if not args.reference or not args.answer:
                 parser.error("Provide --reference and --answer, or use --demo.")
@@ -111,7 +129,11 @@ def main() -> None:
                            args.answer.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeError, ValueError) as error:
         parser.exit(2, f"error: {error}\n")
-    print(json.dumps(output, indent=2, ensure_ascii=False))
+    if args.format == "pretty" or (args.format == "auto" and sys.stdout.isatty()):
+        terminal.banner()
+        terminal.report(output)
+    else:
+        print(json.dumps(output, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

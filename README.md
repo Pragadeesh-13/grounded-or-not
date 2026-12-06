@@ -30,8 +30,48 @@ result = check("Refunds take 5 days.", "Refunds take 5 days.")
 print(result["claims"][0])
 ```
 
+## Interactive terminal
+
+Start a persistent session with a welcome screen, colored verdicts, wrapped
+claim text, and evidence panels:
+
+```sh
+python checker.py
+```
+
+Inside the session:
+
+```text
+/reference examples/policy.txt
+/answer examples/answer.txt
+/check
+Refunds go to the original payment method.
+.end
+/save results.json
+/quit
+```
+
+`/check` accepts multiple lines; finish with `.end` on its own line. `/demo`
+runs the examples and `/help` lists commands. Paths can contain spaces. A loaded
+reference stays available for repeated checks. Ctrl+C cancels an entry; Ctrl+D
+(or the platform EOF shortcut) exits. Saving refuses to overwrite existing files.
+
+One-shot commands automatically use readable output in a terminal and JSON when
+redirected. Choose explicitly when needed:
+
+```sh
+python checker.py --demo --format pretty
+python checker.py --demo --format json
+python checker.py --demo --format pretty --no-color
+```
+
+`NO_COLOR` also disables color. Interactive mode needs a real terminal; use file
+arguments or `--demo` in scripts. The interface uses only the standard library.
+Terminal output strips control characters from supplied text. The checker and
+JSON evidence preserve the original content.
+
 Each claim has its original text, a verdict, a verbatim reference excerpt (or
-`null`), and a reason. The JSON also includes counts per verdict. CLI exit code
+`null`), and a reason. JSON output also includes counts per verdict. CLI exit code
 0 means the check ran successfully, even if claims are unsupported; invalid or
 unreadable input returns 2 with an error on stderr.
 
